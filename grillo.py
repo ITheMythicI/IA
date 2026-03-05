@@ -1,12 +1,16 @@
 """
 grillo.py — Saltamontes/grillo verde: dibujo estilo cartoon + IA reactiva.
 
-El grillo CONOCE el mapa completo (a diferencia de la hormiga).
-Usa A* sobre el mapa real para perseguir a la hormiga.
+Mutaciones activas:
+    SALTO      — puede moverse 2 celdas saltando obstáculos intermedios.
+    PREDICCIÓN — apunta PASOS_PREDICCION pasos adelante en el camino de la hormiga.
 """
 import pygame
 import heapq
 from mundo import COLS, FILAS, TIERRA
+
+# ── Parámetros de mutación ────────────────────────────────────────────────────
+PASOS_PREDICCION = 3   # cuántos pasos adelante predice el grillo
 
 # ── Paleta de colores (fiel a la imagen de referencia) ────────────────────────
 COLOR_CUERPO_G  = ( 88, 158,  22)   # verde principal
@@ -18,23 +22,9 @@ COLOR_OJO_G     = ( 18,  12,   4)   # ojo marrón oscuro
 COLOR_OJO_REFL  = (255, 255, 255)   # reflejo blanco del ojo (cartoon)
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
 # DIBUJO
-# ═══════════════════════════════════════════════════════════════════════════════
 def dibujar_grillo(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.0):
-    """
-    Saltamontes verde estilo cartoon centrado en (cx, cy), mirando a la derecha (+X).
-    Misma firma que dibujar_hormiga → intercambiable en el bucle de renderizado.
-
-    Anatomía (atrás → adelante):
-        Abdomen largo con alas encima
-        Pronoto (escudo característico sobre el tórax)
-        Tórax (de donde salen las 6 patas)
-        Cabeza redonda elevada con ojo grande
-        Patas traseras con fémur+tibia (forma de Z, el rasgo más icónico)
-        Patas medias y delanteras (pequeñas)
-        2 antenas largas hacia adelante-arriba
-    """
+    
     s = escala
 
     def pt(dx: float, dy: float) -> tuple:
@@ -128,19 +118,12 @@ def dibujar_grillo(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.
 # IA DEL GRILLO
 # ═══════════════════════════════════════════════════════════════════════════════
 def _astar_real(mundo_real, inicio: tuple, meta: tuple) -> list:
-    """A* sobre el mapa REAL completo (el grillo conoce el terreno).
-    El grillo evita celdas de TIERRA (escondites) asignándoles un costo muy alto.
-    """
+    """A* sobre el mapa REAL completo. El grillo persigue ants en cualquier terreno."""
     def h(pos):
         return abs(pos[0] - meta[0]) + abs(pos[1] - meta[1])
 
     def coste_grillo(nc, nf):
-        """TIERRA tiene costo 99 para el grillo — prefiere esperar fuera."""
         c = mundo_real.costo(nc, nf)
-        if c == float('inf'):
-            return c
-        if mundo_real.celda_en(nc, nf) == TIERRA:
-            return 99
         return c
 
     heap: list    = [(h(inicio), 0, inicio, [inicio])]
@@ -157,6 +140,7 @@ def _astar_real(mundo_real, inicio: tuple, meta: tuple) -> list:
             return camino
 
         c, f = pos
+        # ── Movimientos normales (1 celda) ──────────────────────────────────
         for dc, df in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             nc, nf = c + dc, f + df
             if not (0 <= nc < COLS and 0 <= nf < FILAS):
@@ -169,6 +153,22 @@ def _astar_real(mundo_real, inicio: tuple, meta: tuple) -> list:
             if costo == float('inf'):
                 continue
             g2 = g + costo
+            heapq.heappush(heap,
+                           (g2 + h((nc, nf)), g2, (nc, nf), camino + [(nc, nf)]))
+
+        # ── SALTO (2 celdas, ignora obstáculo intermedio) ───────────────────
+        for dc, df in ((0, -2), (0, 2), (-2, 0), (2, 0)):
+            nc, nf = c + dc, f + df
+            if not (0 <= nc < COLS and 0 <= nf < FILAS):
+                continue
+            if (nc, nf) in cerrado:
+                continue
+            if not mundo_real.es_transitable(nc, nf):
+                continue
+            cj = coste_grillo(nc, nf) * 2   # equivale a 2 pasos normales
+            if cj == float('inf'):
+                continue
+            g2 = g + cj
             heapq.heappush(heap,
                            (g2 + h((nc, nf)), g2, (nc, nf), camino + [(nc, nf)]))
 
@@ -190,8 +190,27 @@ class Grillo:
     def pos(self) -> tuple:
         return (self.col, self.fila)
 
-    def paso(self, mundo_real, pos_hormiga: tuple) -> None:
-        """Mueve el grillo un paso hacia la hormiga."""
-        camino = _astar_real(mundo_real, self.pos, pos_hormiga)
-        if len(camino) > 1:
+    def paso(self, mundo_real, camino_hormiga: list) -> None:
+        """Mueve el grillo hacia la posición PREDICHA de la hormiga.
+
+        Si el camino tiene más de PASOS_PREDICCION pasos restantes, apunta
+        a esa posición para interceptar. Si no, apunta directo a la hormiga.
+        """
+        if len(camino_hormiga) > PASOS_PREDICCION:
+            pos_objetivo = camino_hormiga[PASOS_PREDICCION]  # intercepción adelantada
+        else:
+            pos_objetivo = camino_hormiga[0] if camino_hormiga else self.pos  # perseguir directo
+
+        camino = _astar_real(mundo_real, self.pos, pos_objetivo)
+        if len(camino) > 2:
+            # SALTO solo si los 2 pasos van en la misma dirección (sin diagonales)
+            dc1 = camino[1][0] - camino[0][0]
+            df1 = camino[1][1] - camino[0][1]
+            dc2 = camino[2][0] - camino[1][0]
+            df2 = camino[2][1] - camino[1][1]
+            if dc1 == dc2 and df1 == df2:
+                self.col, self.fila = camino[2]  # salto recto
+            else:
+                self.col, self.fila = camino[1]  # giro: solo 1 paso
+        elif len(camino) > 1:
             self.col, self.fila = camino[1]

@@ -1,26 +1,14 @@
-"""
-main.py — Bucle principal de la simulación.
-
-    3 Hormigas (A* con mapa desconocido)
-
-Reglas:
-    - Hay 3 hormigas. Cuando todas llegan a la manzana → VICTORIA y reinicio.
-    - El mapa se regenera en cada reinicio (distinto cada vez).
-
-Controles de desarrollo: ESC cierra la ventana.
-"""
 import sys
 import pygame
 
-from mundo   import Mundo, dibujar_manzana, COLS, FILAS, TAM, CESPED, CAMINO
+from mundo   import Mundo, dibujar_manzana, COLS, FILAS, TAM, CESPED, CAMINO, TIERRA
 from agente  import Agente
+from grillo  import Grillo, dibujar_grillo
 from hormiga import dibujar_hormiga
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# CONSTANTES
-# ═══════════════════════════════════════════════════════════════════════════════
 FPS            = 60
 FRAMES_HORMIGA = 50     # intervalo de pasos de las hormigas
+FRAMES_GRILLO  = 30     # grillo más rápido que las hormigas
 NUM_HORMIGAS   = 3
 
 ANCHO          = COLS * TAM
@@ -29,7 +17,6 @@ ESC_ENTIDAD    = TAM / 92
 
 DELAY_REINICIO = FPS * 3   # 3 segundos antes de reiniciar
 
-# Colores identificadores de cada hormiga (para HUD)
 COLORES_HORMIGA = [
     (220, 60,  60),   # H1 — rojo
     (255, 175,  0),   # H2 — naranja
@@ -38,11 +25,8 @@ COLORES_HORMIGA = [
 
 JUGANDO  = 0
 VICTORIA = 1
+DERROTA  = 2
 
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# INICIALIZACIÓN
-# ═══════════════════════════════════════════════════════════════════════════════
 def _posicion_separada(mundo: Mundo, tipos: list, ocupadas: list,
                        min_dist: int = 3) -> tuple:
     """Celda aleatoria del tipo indicado que esté a ≥ min_dist de todas las ocupadas."""
@@ -55,12 +39,6 @@ def _posicion_separada(mundo: Mundo, tipos: list, ocupadas: list,
 
 
 def reiniciar():
-    """
-    Genera un nuevo mundo y coloca:
-        - 3 hormigas en celdas CAMINO separadas
-        - 1 manzana en CESPED
-    Retorna (mundo, hormigas, pos_manzana).
-    """
     mundo    = Mundo()
     ocupadas = []
 
@@ -73,23 +51,19 @@ def reiniciar():
         ocupadas.append(pos)
         hormigas.append(Agente(pos[0], pos[1], meta=pos_manzana))
 
-    return mundo, hormigas, pos_manzana
+    pos_grillo = _posicion_separada(mundo, [CESPED], ocupadas, min_dist=6)
+    grillo     = Grillo(pos_grillo[0], pos_grillo[1])
+
+    return mundo, hormigas, grillo, pos_manzana
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# RENDERIZADO
-# ═══════════════════════════════════════════════════════════════════════════════
 def _centro(col: int, fila: int) -> tuple:
     return (col * TAM + TAM // 2, fila * TAM + TAM // 2)
 
 
-def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
+def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron, grillo_obj,
                    pos_manzana, estado, msg_estado,
                    fuente, fuente_grande, fuente_med, fog_surf):
-    """
-    hormigas        : list[Agente|None]  — None = ya llegó
-    hormigas_llegaron: list[bool]        — True si esa hormiga llegó a la manzana
-    """
     # 1. Mapa base
     mundo.dibujar(screen)
 
@@ -106,12 +80,21 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
     # 3. Manzana
     dibujar_manzana(screen, *_centro(*pos_manzana))
 
-    # 4. Hormigas vivas
+    # 4. Hormigas vivas — halo azul si está en escondite (TIERRA)
+    escondite_surf = pygame.Surface((TAM, TAM), pygame.SRCALPHA)
+    pygame.draw.ellipse(escondite_surf, (80, 160, 255, 90),
+                        pygame.Rect(2, 2, TAM - 4, TAM - 4))
     for i, ag in enumerate(hormigas):
         if ag is not None:
+            if mundo.celda_en(ag.col, ag.fila) == TIERRA:
+                screen.blit(escondite_surf, (ag.col * TAM, ag.fila * TAM))
             dibujar_hormiga(screen, *_centro(ag.col, ag.fila), escala=ESC_ENTIDAD)
 
-    # 5. HUD — barra superior
+    # 5. Grillo
+    dibujar_grillo(screen, *_centro(grillo_obj.col, grillo_obj.fila),
+                   escala=ESC_ENTIDAD * 1.15)
+
+    # 6. HUD — barra superior
     barra = pygame.Surface((ANCHO, 40))
     barra.set_alpha(210)
     barra.fill((10, 7, 4))
@@ -122,15 +105,20 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
         cx_ic = 18 + i * 36
         cy_ic = 20
         if hormigas[i] is not None:
-            # Viva — círculo con color identificador
             pygame.draw.circle(screen, COLORES_HORMIGA[i], (cx_ic, cy_ic), 10)
-        else:
-            # Llegó a la manzana — círculo verde con tilde
+        elif hormigas_llegaron[i]:
             pygame.draw.circle(screen, (50, 200, 70), (cx_ic, cy_ic), 10)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 5, cy_ic), (cx_ic - 1, cy_ic + 5), 2)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 1, cy_ic + 5), (cx_ic + 5, cy_ic - 4), 2)
+        else:
+            # Atrapada — círculo gris con X
+            pygame.draw.circle(screen, (70, 50, 50), (cx_ic, cy_ic), 10)
+            pygame.draw.line(screen, (200, 60, 60),
+                             (cx_ic - 5, cy_ic - 5), (cx_ic + 5, cy_ic + 5), 2)
+            pygame.draw.line(screen, (200, 60, 60),
+                             (cx_ic + 5, cy_ic - 5), (cx_ic - 5, cy_ic + 5), 2)
 
     n_llegaron = sum(hormigas_llegaron)
     n_vivas    = sum(1 for a in hormigas if a is not None)
@@ -139,14 +127,14 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
         True, (220, 210, 190))
     screen.blit(txt_hud, (130, 13))
 
-    # 7. Pantalla de resultado final
+    # Pantalla de resultado final
     if estado != JUGANDO:
         overlay = pygame.Surface((ANCHO, ALTO))
         overlay.set_alpha(160)
         overlay.fill((0, 0, 0))
         screen.blit(overlay, (0, 0))
 
-        color_msg = (255, 230, 60)
+        color_msg = (255, 230, 60) if estado == VICTORIA else (255, 80, 60)
         txt = fuente_grande.render(msg_estado, True, color_msg)
         screen.blit(txt, (ANCHO // 2 - txt.get_width() // 2,
                           ALTO  // 2 - txt.get_height() // 2 - 24))
@@ -155,9 +143,6 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
                           ALTO  // 2 + 40))
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# BUCLE PRINCIPAL
-# ═══════════════════════════════════════════════════════════════════════════════
 def main():
     pygame.init()
     screen        = pygame.display.set_mode((ANCHO, ALTO))
@@ -173,32 +158,32 @@ def main():
 
     def _nuevo_estado():
         """Inicializa todas las variables de partida y las devuelve."""
-        m, hs, pm = reiniciar()
-        return m, list(hs), [False] * NUM_HORMIGAS, pm
+        m, hs, g, pm = reiniciar()
+        return m, list(hs), [False] * NUM_HORMIGAS, g, pm
 
-    mundo, hormigas_estado, hormigas_llegaron, pos_manzana = _nuevo_estado()
-    # hormigas_estado[i]  : Agente vivo  |  None (llegó)
+    mundo, hormigas_estado, hormigas_llegaron, grillo_obj, pos_manzana = _nuevo_estado()
+    # hormigas_estado[i]  : Agente vivo  |  None (atrapada o llegó)
     # hormigas_llegaron[i]: True si esa hormiga alcanzó la manzana
 
     estado         = JUGANDO
     msg_estado     = ""
     frame_h        = 0
+    frame_g        = 0
     timer_reinicio = 0
 
     corriendo = True
     while corriendo:
         clock.tick(FPS)
 
-        # ── Eventos ──────────────────────────────────────────────────────────
         for evento in pygame.event.get():
             if evento.type == pygame.QUIT:
                 corriendo = False
             if evento.type == pygame.KEYDOWN and evento.key == pygame.K_ESCAPE:
                 corriendo = False
 
-        # ── Lógica ───────────────────────────────────────────────────────────
         if estado == JUGANDO:
             frame_h += 1
+            frame_g += 1
 
             # Paso de cada hormiga viva
             if frame_h >= FRAMES_HORMIGA:
@@ -207,28 +192,52 @@ def main():
                     if ag is None:
                         continue
                     if ag.paso(mundo):
-                        # Llegó a la manzana → marcar y sacar del juego
                         hormigas_llegaron[i] = True
                         hormigas_estado[i]   = None
 
-            # ¿Todas las hormigas llegaron?
+            # Paso del grillo — PREDICCIÓN + SALTO activos
+            if frame_g >= FRAMES_GRILLO and estado == JUGANDO:
+                frame_g = 0
+                vivas = [(ag, i)
+                         for i, ag in enumerate(hormigas_estado) if ag is not None]
+                if vivas:
+                    # Perseguir a la hormiga viva más cercana
+                    ag_objetivo, _ = min(
+                        vivas,
+                        key=lambda x: (abs(x[0].col - grillo_obj.col) +
+                                       abs(x[0].fila - grillo_obj.fila))
+                    )
+                    # Pasar el camino para que el grillo prediga
+                    camino_objetivo = ag_objetivo.camino or [ag_objetivo.pos]
+                    grillo_obj.paso(mundo, camino_objetivo)
+
+                    # Captura: misma celda, pero TIERRA protege a la hormiga
+                    for i, ag in enumerate(hormigas_estado):
+                        if ag is not None and grillo_obj.pos == ag.pos:
+                            if mundo.celda_en(ag.col, ag.fila) != TIERRA:
+                                hormigas_estado[i] = None
+
+            # ¿Terminaron todas las hormigas?
             if all(ag is None for ag in hormigas_estado):
                 n = sum(hormigas_llegaron)
-                estado     = VICTORIA
-                msg_estado = f"¡{n} de {NUM_HORMIGAS} hormigas llegaron!"
+                if n > 0:
+                    estado     = VICTORIA
+                    msg_estado = f"¡{n} de {NUM_HORMIGAS} hormigas llegaron!"
+                else:
+                    estado     = DERROTA
+                    msg_estado = "¡El grillo atrапó a todas!"
                 timer_reinicio = DELAY_REINICIO
 
         else:
             timer_reinicio -= 1
             if timer_reinicio <= 0:
-                mundo, hormigas_estado, hormigas_llegaron, pos_manzana = \
+                mundo, hormigas_estado, hormigas_llegaron, grillo_obj, pos_manzana = \
                     _nuevo_estado()
                 estado  = JUGANDO
-                frame_h = 0
+                frame_h = frame_g = 0
 
-        # ── Dibujo ───────────────────────────────────────────────────────────
         dibujar_escena(screen, mundo, hormigas_estado, hormigas_llegaron,
-                       pos_manzana, estado, msg_estado,
+                       grillo_obj, pos_manzana, estado, msg_estado,
                        fuente, fuente_grande, fuente_med, fog_surf)
         pygame.display.flip()
 

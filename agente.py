@@ -1,20 +1,6 @@
-"""
-agente.py — Hormiga inteligente con percepción local y A* por paso.
-
-Ciclo de cada turno:
-    1. percibir()  → actualiza mapa_conocido con las celdas adyacentes visibles.
-    2. A* sobre mapa_conocido (no el mapa real).
-    3. Tomar el primer paso del camino calculado.
-
-El agente empieza sin conocer el mapa (celdas desconocidas asumidas como TIERRA).
-"""
 import heapq
-from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO
+from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO, COSTOS
 
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# ALGORITMO A*
-# ═══════════════════════════════════════════════════════════════════════════════
 def astar(mapa: list, inicio: tuple, meta: tuple) -> list:
     """
     A* sobre un mapa 2-D (FILAS × COLS) de tipos de celda.
@@ -35,11 +21,8 @@ def astar(mapa: list, inicio: tuple, meta: tuple) -> list:
         return abs(pos[0] - meta[0]) + abs(pos[1] - meta[1])
 
     def coste(c: int, f: int) -> float:
-        """Retorna inf si la celda es infranqueable, 1 en caso contrario."""
-        cell = mapa[f][c]
-        if cell == CIELO or cell == OBSTACULO:
-            return float('inf')
-        return 1
+        """Costo real de entrar a la celda según COSTOS (inf = infranqueable)."""
+        return COSTOS.get(mapa[f][c], 1)
 
     # (f_score, g_score, posición, camino_acumulado)
     heap: list    = [(h(inicio), 0, inicio, [inicio])]
