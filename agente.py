@@ -99,13 +99,16 @@ class Agente:
     descubierto    — set de (col, fila) percibidas al menos una vez (fog-of-war)
     camino         — ruta calculada en el último turno (para visualizar en main)
     """
-    RADIO = 1   # celdas visibles desde la posición actual (vecindad de Moore)
+    RADIO = 2  # celdas visibles desde la posición actual (vecindad de Moore)
 
     def __init__(self, col: int, fila: int, meta: tuple):
         self.col   = col
         self.fila  = fila
         self.meta  = meta          # (col, fila) de la manzana
         self.pasos = 0
+        self.velocidad = 1
+        self.power_timer = 0
+        self.boost_timer = 0
 
         # Mapa interno: celdas desconocidas asumidas como TIERRA (costo 3, transitable)
         self.mapa_conocido: list = [[TIERRA] * COLS for _ in range(FILAS)]
@@ -139,21 +142,64 @@ class Agente:
 
     # ── Paso ─────────────────────────────────────────────────────────────────
 
-    def paso(self, mundo_real) -> bool:
-        """Ejecuta un ciclo: percibir → (re)planificar si hace falta → moverse.
+    # def paso(self, mundo_real) -> bool:
+    #     """Ejecuta un ciclo: percibir → (re)planificar si hace falta → moverse.
 
-        (a) Optimización: NO recalcula A* en cada tick; solo replantea si:
-        - Cambió la info percibida (self._dirty)
-        - No hay camino o se agotó
-        - El siguiente paso dejó de ser transitable
-        """
+    #     (a) Optimización: NO recalcula A* en cada tick; solo replantea si:
+    #     - Cambió la info percibida (self._dirty)
+    #     - No hay camino o se agotó
+    #     - El siguiente paso dejó de ser transitable
+    #     """
+    #     if self.pos == self.meta:
+    #         return True
+
+    #     # 1) Percibir
+    #     self.percibir(mundo_real)
+
+    #     # 2) Decidir replanteo
+    #     necesita_replan = self._dirty or (not self.camino) or (self._ruta_idx >= len(self.camino) - 1)
+    #     if not necesita_replan:
+    #         nc, nf = self.camino[self._ruta_idx + 1]
+    #         tipo = self.mapa_conocido[nf][nc]
+    #         if tipo in (CIELO, OBSTACULO):
+    #             necesita_replan = True
+
+    #     if necesita_replan:
+    #         self.camino = astar(self.mapa_conocido, self.pos, self.meta, COSTOS_HORMIGA)
+    #         self._ruta_idx = 0
+    #         self._dirty = False
+
+    #     # 3) Mover EXACTAMENTE 1 casilla
+    #     if self.camino and self._ruta_idx < len(self.camino) - 1:
+    #         self._ruta_idx += 1
+    #         self.col, self.fila = self.camino[self._ruta_idx]
+    #         self.pasos += 1
+
+    #     # 4) Si cae en poder: activar boost (pero NO mover 2 casillas)
+    #     if mundo_real.consumir_powerup(self.col, self.fila):
+    #         self.boost_timer = 60 * 5   # 5 segundos si FPS=60
+
+    #         return self.pos == self.meta
+        
+    #     tipo = mundo_real.celda_en(self.col, self.fila)
+
+    #     if tipo == 8:   # PODER
+    #         self.velocidad = 2
+    #         self.power_timer = 200
+            
+    #     if self.power_timer > 0:
+    #         self.power_timer -= 1
+    #     else:
+    #         self.velocidad = 1
+
+    #         return self.pos == self.meta
+    
+    def paso(self, mundo_real) -> bool:
         if self.pos == self.meta:
             return True
 
-        # 1) Percibir
         self.percibir(mundo_real)
 
-        # 2) Decidir replanteo
         necesita_replan = self._dirty or (not self.camino) or (self._ruta_idx >= len(self.camino) - 1)
         if not necesita_replan:
             nc, nf = self.camino[self._ruta_idx + 1]
@@ -166,10 +212,15 @@ class Agente:
             self._ruta_idx = 0
             self._dirty = False
 
-        # 3) Mover 1 paso
+        # Mover EXACTAMENTE 1 casilla
         if self.camino and self._ruta_idx < len(self.camino) - 1:
             self._ruta_idx += 1
             self.col, self.fila = self.camino[self._ruta_idx]
             self.pasos += 1
 
+        # Si cae en poder: consumirlo (restaura color) y activar boost por tiempo
+        if mundo_real.consumir_powerup(self.col, self.fila):
+            self.boost_timer = 60 * 5  # 5s a 60 FPS (ajusta si quieres)
+
         return self.pos == self.meta
+        

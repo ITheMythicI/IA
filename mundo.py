@@ -21,6 +21,7 @@ OBSTACULO = 4   # roca — infranqueable
 LODO      = 5   # barro — muy lento
 HOJAS     = 6   # hojas secas — medio lento
 PASTO     = 7   # pasto alto — lento
+PODER     = 8   # terreno con poder 
 
 COLORES = {
     CIELO:     (128, 198, 232),
@@ -32,6 +33,7 @@ COLORES = {
     LODO:      ( 92,  72,  58),
     HOJAS:     (155, 102,  35),
     PASTO:     ( 42, 102,  32),
+    PODER:     (255, 215,  0),       # dorado
 }
 
 # Costos base para entrar a cada celda
@@ -52,8 +54,8 @@ COSTOS_BASE = {
 # ═══════════════════════════════════════════════════════════════════════════════
 # DIMENSIONES
 # ═══════════════════════════════════════════════════════════════════════════════
-COLS  = 20
-FILAS = 15
+COLS  = 30
+FILAS = 20
 TAM   = 40          # píxeles por celda
 ANCHO = COLS * TAM  # 800 px
 ALTO  = FILAS * TAM # 600 px
@@ -75,7 +77,7 @@ def _tallar_camino(grid: list, c: int, f: int, visitados: set):
     random.shuffle(direcciones)
     for dc, df in direcciones:
         nc, nf = c + dc * 2, f + df * 2  # saltar de 2 en 2 celdas
-        if (5 <= nf <= 14) and (1 <= nc <= 18) and (nc, nf) not in visitados:
+        if (5 <= nf <= FILAS - 2) and (1 <= nc <= COLS - 2) and (nc, nf) not in visitados:
             grid[f + df][c + dc] = CAMINO  # tallar celda intermedia
             _tallar_camino(grid, nc, nf, visitados)
 
@@ -123,9 +125,9 @@ def generar_mapa() -> list:
     # 2) Red de caminos (DFS desde múltiples semillas)
     visitados: set = set()
     semillas = [
-        (random.randrange(1, 18, 2), 5),
-        (random.randrange(1, 18, 2), 5),
-        (random.randrange(1, 18, 2), 7),
+        (random.randrange(1, COLS - 1, 2), 5),
+        (random.randrange(1, COLS - 1, 2), 5),
+        (random.randrange(1, COLS - 1, 2), 7),
     ]
     for sc, sf in semillas:
         if (sc, sf) not in visitados:
@@ -172,7 +174,7 @@ def generar_mapa() -> list:
     if not any(grid[fila_superficie][c] == CESPED for c in range(COLS)):
         for c in random.sample(range(1, COLS - 1), k=min(8, COLS - 2)):
             grid[fila_superficie][c] = CESPED
-
+            
     return grid
 
 
@@ -194,6 +196,9 @@ class Mundo:
 
     def __init__(self):
         self.grid = generar_mapa()
+        
+        self.powerups = {}   # (c,f) -> tipo_original
+        self.colocar_powerups(6)
 
         # Texturas pre-generadas para que no "parpadeen"
         self._manchas_tierra: dict = {}
@@ -339,6 +344,45 @@ class Mundo:
                              (x + 20, y + 10), (x + 26, y + 20), 1)
 
             pygame.draw.rect(surface, (0, 0, 0), rect, 2)
+            
+        elif tipo == PODER:
+            pygame.draw.circle(surface, (255,215,0), (x + TAM//2, y + TAM//2), TAM//4)
+        
+    
+    def colocar_powerups(self, n: int = 6,bloqueadas:set = None):
+        if bloqueadas is None:
+            bloqueadas = set()
+        intentos = 0
+        colocados = 0
+        while colocados < n and intentos < 5000:
+            intentos += 1
+            c = random.randint(0, COLS - 1)
+            f = random.randint(0, FILAS - 1)
+            
+            if (c, f) in bloqueadas:
+                continue
+            
+            if not self.es_transitable(c, f):
+                continue
+            if (c, f) in self.powerups:
+                continue
+
+            tipo_original = self.grid[f][c]
+            # no pongas powerup en cielo/roca (ya filtrado) ni encima de otro
+            self.powerups[(c, f)] = tipo_original
+            self.grid[f][c] = PODER
+            colocados += 1
+            
+            
+
+    def consumir_powerup(self, col: int, fila: int) -> bool:
+        """Si hay powerup aquí, lo elimina y restaura el suelo original."""
+        key = (col, fila)
+        if key not in self.powerups:
+            return False
+        self.grid[fila][col] = self.powerups[key]  # vuelve al color/terreno original
+        del self.powerups[key]
+        return True
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

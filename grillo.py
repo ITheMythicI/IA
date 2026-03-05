@@ -176,7 +176,7 @@ class Grillo:
         self.reaccion = 3   # cada 3 ticks “piensa”
         self._t = 0
         self._cache = []
-        self.jump_cd_max = 6  
+        self.jump_cd_max = 2  
         self.jump_cd = self.jump_cd_max
 
     @property
@@ -194,7 +194,7 @@ class Grillo:
 
         # ===== PARÁMETROS (ajústalos a gusto) =====
         REACCION = 2      # recalcula A* cada 3 ticks
-        VISION   = 10      # radio Manhattan de visión
+        VISION   = 20      # radio Manhattan de visión
         ERROR_P  = 0.15   # probabilidad de equivocarse
 
         # ===== CONTADORES =====

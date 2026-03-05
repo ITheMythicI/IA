@@ -22,7 +22,7 @@ from grillo  import dibujar_grillo, Grillo
 # ═══════════════════════════════════════════════════════════════════════════════
 FPS            = 60
 FRAMES_HORMIGA = 50     # intervalo de pasos de las hormigas
-FRAMES_GRILLO  = 30     # intervalo de pasos del grillo (más rápido)
+FRAMES_GRILLO  = 60     # intervalo de pasos del grillo 
 NUM_HORMIGAS   = 3
 
 ANCHO          = COLS * TAM
@@ -193,7 +193,7 @@ def main():
 
     estado         = JUGANDO
     msg_estado     = ""
-    frame_h        = 0
+    frame_hs = [0] * NUM_HORMIGAS 
     frame_g        = 0
     timer_reinicio = 0
 
@@ -210,19 +210,26 @@ def main():
 
         #  Lógica 
         if estado == JUGANDO:
-            frame_h += 1
             frame_g += 1
 
             # Paso de cada hormiga viva
-            if frame_h >= FRAMES_HORMIGA:
-                frame_h = 0
-                for i, ag in enumerate(hormigas_estado):
-                    if ag is None:
-                        continue
+            for i, ag in enumerate(hormigas_estado):
+                if ag is None:
+                    continue
+
+                # reduce boost por frame
+                if ag.boost_timer > 0:
+                    ag.boost_timer -= 1
+
+                # intervalo: normal 50, con boost 25 (mitad del tiempo)
+                intervalo = FRAMES_HORMIGA // 2 if ag.boost_timer > 0 else FRAMES_HORMIGA
+
+                frame_hs[i] += 1
+                if frame_hs[i] >= intervalo:
+                    frame_hs[i] = 0
                     if ag.paso(mundo):
-                        # Llegó a la manzana → marcar y sacar del juego
                         hormigas_llegaron[i] = True
-                        hormigas_estado[i]   = None
+                        hormigas_estado[i] = None
 
             # Paso del grillo
             if grillo is not None and frame_g >= FRAMES_GRILLO:
