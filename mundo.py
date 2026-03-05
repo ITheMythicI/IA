@@ -24,6 +24,7 @@ PASTO     = 7   # pasto alto — lento
 PODER     = 8   # vida extra (dorado)
 ESCUDO    = 9   # escudo temporal (cian)
 TRAMPA    = 10  # trampa para el grillo (morado)
+VELOCIDAD = 11  # boost de velocidad para la hormiga (naranja)
 
 COLORES = {
     CIELO:     (128, 198, 232),
@@ -38,6 +39,7 @@ COLORES = {
     PODER:     (255, 215,  0),       # dorado — vida extra
     ESCUDO:    (  0, 210, 210),       # cian   — escudo
     TRAMPA:    (180,   0, 180),       # morado — trampa grillo
+    VELOCIDAD: (255, 140,   0),       # naranja — boost velocidad
 }
 
 # Costos base para entrar a cada celda
@@ -57,6 +59,7 @@ COSTOS_BASE = {
     PODER:  1,
     ESCUDO: 1,
     TRAMPA: 1,
+    VELOCIDAD: 1,
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -379,13 +382,28 @@ class Mundo:
             d = TAM//7
             pygame.draw.line(surface, (255,255,255), (cx-d, cy-d), (cx+d, cy+d), 2)
             pygame.draw.line(surface, (255,255,255), (cx+d, cy-d), (cx-d, cy+d), 2)
+
+        elif tipo == VELOCIDAD:
+            cx, cy = x + TAM//2, y + TAM//2
+            pygame.draw.circle(surface, (255, 140, 0), (cx, cy), TAM//4)
+            # Rayo: polígono en forma de ⚡
+            d = TAM//7
+            rayo = [
+                (cx + 2,   cy - d*2),
+                (cx + 2,   cy),
+                (cx + d,   cy),
+                (cx - 2,   cy + d*2),
+                (cx - 2,   cy),
+                (cx - d,   cy),
+            ]
+            pygame.draw.polygon(surface, (255, 255, 255), rayo)
         
     
     def colocar_powerups(self, n: int = 6, bloqueadas: set = None):
         """Coloca n powerups aleatorios (PODER/ESCUDO/TRAMPA) en celdas transitables."""
         if bloqueadas is None:
             bloqueadas = set()
-        tipos_pu = [PODER, PODER, ESCUDO, ESCUDO, TRAMPA, TRAMPA]
+        tipos_pu = [PODER, PODER, ESCUDO, ESCUDO, TRAMPA, TRAMPA, VELOCIDAD, VELOCIDAD]
         random.shuffle(tipos_pu)
         intentos = 0
         colocados = 0
@@ -414,6 +432,7 @@ class Mundo:
         tipo_pu = self.grid[fila][col]
         if tipo_pu == TRAMPA:
             return None   # las hormigas no activan trampas
+        # VELOCIDAD sí puede ser consumido por hormigas (ya no filtramos)
         self.grid[fila][col] = self.powerups[key]
         del self.powerups[key]
         return tipo_pu

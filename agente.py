@@ -9,7 +9,7 @@ Ciclo de cada turno:
 El agente empieza sin conocer el mapa (celdas desconocidas asumidas como TIERRA).
 """
 import heapq
-from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO, CESPED, CAMINO, LODO, HOJAS, PASTO, PODER, ESCUDO, TRAMPA
+from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO, CESPED, CAMINO, LODO, HOJAS, PASTO, PODER, ESCUDO, TRAMPA, VELOCIDAD
 
 # Costos de movimiento para la hormiga (A* ponderado)
 # Powerups tienen costo muy bajo → el A* los buscará activamente
@@ -23,6 +23,7 @@ COSTOS_HORMIGA = {
     PODER:  0.5,   # vida extra  — muy atractivo, la hormiga se desvía a buscarlo
     ESCUDO: 0.5,   # escudo      — muy atractivo, protege del grillo
     TRAMPA: 0.5,   # trampa      — atractivo, coloca al grillo en desventaja
+    VELOCIDAD: 0.5, # velocidad  — muy atractivo, mueve el doble de rápido
 }
 
 
@@ -230,6 +231,8 @@ class Agente:
             self.vidas = min(self.vidas + 1, 3)   # máx 3 vidas
         elif tipo_pu == ESCUDO:
             self.escudo_timer = 60 * 4             # 4 s a 60 FPS
+        elif tipo_pu == VELOCIDAD:
+            self.boost_timer = 60 * 5              # 5 s a 60 FPS
 
         return self.pos == self.meta
         

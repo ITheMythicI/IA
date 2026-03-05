@@ -138,6 +138,11 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
             # Círculo base
             color_ic = (0, 210, 210) if ag.escudo_timer > 0 else COLORES_HORMIGA[i]
             pygame.draw.circle(screen, color_ic, (cx_ic, cy_ic), 10)
+            # Rayo naranja si boost de velocidad activo
+            if ag.boost_timer > 0:
+                pygame.draw.circle(screen, (255, 140, 0), (cx_ic, cy_ic), 10, 2)
+                txt_boost = fuente.render("⚡", True, (255, 180, 0))
+                screen.blit(txt_boost, (cx_ic + 8, cy_ic - 10))
             # Corazones extra (vidas adicionales)
             for v in range(ag.vidas - 1):
                 pygame.draw.circle(screen, (220, 30, 30),
