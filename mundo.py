@@ -21,7 +21,9 @@ OBSTACULO = 4   # roca — infranqueable
 LODO      = 5   # barro — muy lento
 HOJAS     = 6   # hojas secas — medio lento
 PASTO     = 7   # pasto alto — lento
-PODER     = 8   # terreno con poder 
+PODER     = 8   # vida extra (dorado)
+ESCUDO    = 9   # escudo temporal (cian)
+TRAMPA    = 10  # trampa para el grillo (morado)
 
 COLORES = {
     CIELO:     (128, 198, 232),
@@ -33,7 +35,9 @@ COLORES = {
     LODO:      ( 92,  72,  58),
     HOJAS:     (155, 102,  35),
     PASTO:     ( 42, 102,  32),
-    PODER:     (255, 215,  0),       # dorado
+    PODER:     (255, 215,  0),       # dorado — vida extra
+    ESCUDO:    (  0, 210, 210),       # cian   — escudo
+    TRAMPA:    (180,   0, 180),       # morado — trampa grillo
 }
 
 # Costos base para entrar a cada celda
@@ -49,6 +53,10 @@ COSTOS_BASE = {
     HOJAS:  4,
     PASTO:  5,
     LODO:   7,
+
+    PODER:  1,
+    ESCUDO: 1,
+    TRAMPA: 1,
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -346,41 +354,76 @@ class Mundo:
             pygame.draw.rect(surface, (0, 0, 0), rect, 2)
             
         elif tipo == PODER:
-            pygame.draw.circle(surface, (255,215,0), (x + TAM//2, y + TAM//2), TAM//4)
+            cx, cy = x + TAM//2, y + TAM//2
+            pygame.draw.circle(surface, (255, 215, 0), (cx, cy), TAM//4)
+            # Corazón → dos círculos + triángulo
+            r = max(3, TAM//9)
+            pygame.draw.circle(surface, (220, 30, 30), (cx - r, cy - 2), r)
+            pygame.draw.circle(surface, (220, 30, 30), (cx + r, cy - 2), r)
+            pts = [(cx - TAM//5, cy), (cx + TAM//5, cy), (cx, cy + TAM//5)]
+            pygame.draw.polygon(surface, (220, 30, 30), pts)
+
+        elif tipo == ESCUDO:
+            cx, cy = x + TAM//2, y + TAM//2
+            pygame.draw.circle(surface, (0, 210, 210), (cx, cy), TAM//4)
+            # Escudo: arco cerrado
+            pygame.draw.circle(surface, (255, 255, 255), (cx, cy), TAM//4, 2)
+            d = TAM//7
+            pygame.draw.line(surface, (255,255,255), (cx, cy-d), (cx, cy+d), 2)
+            pygame.draw.line(surface, (255,255,255), (cx-d, cy), (cx+d, cy), 2)
+
+        elif tipo == TRAMPA:
+            cx, cy = x + TAM//2, y + TAM//2
+            pygame.draw.circle(surface, (180, 0, 180), (cx, cy), TAM//4)
+            # X blanca
+            d = TAM//7
+            pygame.draw.line(surface, (255,255,255), (cx-d, cy-d), (cx+d, cy+d), 2)
+            pygame.draw.line(surface, (255,255,255), (cx+d, cy-d), (cx-d, cy+d), 2)
         
     
-    def colocar_powerups(self, n: int = 6,bloqueadas:set = None):
+    def colocar_powerups(self, n: int = 6, bloqueadas: set = None):
+        """Coloca n powerups aleatorios (PODER/ESCUDO/TRAMPA) en celdas transitables."""
         if bloqueadas is None:
             bloqueadas = set()
+        tipos_pu = [PODER, PODER, ESCUDO, ESCUDO, TRAMPA, TRAMPA]
+        random.shuffle(tipos_pu)
         intentos = 0
         colocados = 0
         while colocados < n and intentos < 5000:
             intentos += 1
             c = random.randint(0, COLS - 1)
             f = random.randint(0, FILAS - 1)
-            
             if (c, f) in bloqueadas:
                 continue
-            
             if not self.es_transitable(c, f):
                 continue
             if (c, f) in self.powerups:
                 continue
-
             tipo_original = self.grid[f][c]
-            # no pongas powerup en cielo/roca (ya filtrado) ni encima de otro
+            tipo_pu = tipos_pu[colocados % len(tipos_pu)]
             self.powerups[(c, f)] = tipo_original
-            self.grid[f][c] = PODER
+            self.grid[f][c] = tipo_pu
             colocados += 1
             
-            
 
-    def consumir_powerup(self, col: int, fila: int) -> bool:
-        """Si hay powerup aquí, lo elimina y restaura el suelo original."""
+    def consumir_powerup(self, col: int, fila: int):
+        """Consume PODER o ESCUDO (hormigas). Retorna el tipo de powerup o None."""
         key = (col, fila)
         if key not in self.powerups:
+            return None
+        tipo_pu = self.grid[fila][col]
+        if tipo_pu == TRAMPA:
+            return None   # las hormigas no activan trampas
+        self.grid[fila][col] = self.powerups[key]
+        del self.powerups[key]
+        return tipo_pu
+
+    def consumir_trampa(self, col: int, fila: int) -> bool:
+        """Consume TRAMPA (para el grillo). Retorna True si había trampa."""
+        key = (col, fila)
+        if key not in self.powerups or self.grid[fila][col] != TRAMPA:
             return False
-        self.grid[fila][col] = self.powerups[key]  # vuelve al color/terreno original
+        self.grid[fila][col] = self.powerups[key]
         del self.powerups[key]
         return True
 

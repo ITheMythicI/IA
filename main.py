@@ -12,7 +12,7 @@ Controles de desarrollo: ESC cierra la ventana.
 import sys
 import pygame
 
-from mundo   import Mundo, dibujar_manzana, COLS, FILAS, TAM, CESPED, CAMINO,HOJAS,PASTO
+from mundo   import Mundo, dibujar_manzana, COLS, FILAS, TAM, CESPED, CAMINO, HOJAS, PASTO, TRAMPA
 from agente  import Agente
 from hormiga import dibujar_hormiga
 from grillo  import dibujar_grillo, Grillo
@@ -131,18 +131,32 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
 
     # Iconos por hormiga: círculo color → viva | ✓ verde → llegó
     for i in range(NUM_HORMIGAS):
-        cx_ic = 18 + i * 36
+        cx_ic = 18 + i * 50
         cy_ic = 20
         if hormigas[i] is not None:
-            # Viva — círculo con color identificador
-            pygame.draw.circle(screen, COLORES_HORMIGA[i], (cx_ic, cy_ic), 10)
+            ag = hormigas[i]
+            # Círculo base
+            color_ic = (0, 210, 210) if ag.escudo_timer > 0 else COLORES_HORMIGA[i]
+            pygame.draw.circle(screen, color_ic, (cx_ic, cy_ic), 10)
+            # Corazones extra (vidas adicionales)
+            for v in range(ag.vidas - 1):
+                pygame.draw.circle(screen, (220, 30, 30),
+                                   (cx_ic + 12 + v * 10, cy_ic), 4)
         else:
-            # Llegó a la manzana — círculo verde con tilde
             pygame.draw.circle(screen, (50, 200, 70), (cx_ic, cy_ic), 10)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 5, cy_ic), (cx_ic - 1, cy_ic + 5), 2)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 1, cy_ic + 5), (cx_ic + 5, cy_ic - 4), 2)
+
+    # Estado del grillo (congelado / lento)
+    if grillo is not None:
+        if grillo.freeze_timer > 0:
+            txt_g = fuente.render(f"❄ {grillo.freeze_timer // FPS + 1}s", True, (100, 200, 255))
+            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 12))
+        elif grillo.slow_timer > 0:
+            txt_g = fuente.render(f"🐢 {grillo.slow_timer // FPS + 1}s", True, (180, 0, 180))
+            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 12))
 
     n_llegaron = sum(hormigas_llegaron)
     n_vivas    = sum(1 for a in hormigas if a is not None)
@@ -210,16 +224,19 @@ def main():
 
         #  Lógica 
         if estado == JUGANDO:
-            frame_g += 1
+            # Decrementar timers de powerup por frame
+            for ag in hormigas_estado:
+                if ag is not None:
+                    if ag.boost_timer   > 0: ag.boost_timer   -= 1
+                    if ag.escudo_timer  > 0: ag.escudo_timer  -= 1
+            if grillo is not None:
+                if grillo.freeze_timer > 0: grillo.freeze_timer -= 1
+                if grillo.slow_timer   > 0: grillo.slow_timer   -= 1
 
             # Paso de cada hormiga viva
             for i, ag in enumerate(hormigas_estado):
                 if ag is None:
                     continue
-
-                # reduce boost por frame
-                if ag.boost_timer > 0:
-                    ag.boost_timer -= 1
 
                 # intervalo: normal 50, con boost 25 (mitad del tiempo)
                 intervalo = FRAMES_HORMIGA // 2 if ag.boost_timer > 0 else FRAMES_HORMIGA
@@ -232,23 +249,34 @@ def main():
                         hormigas_estado[i] = None
 
             # Paso del grillo
-            if grillo is not None and frame_g >= FRAMES_GRILLO:
-                frame_g = 0
-                # Encontrar hormiga más cercana viva
-                pos_objetivo = None
-                for i, ag in enumerate(hormigas_estado):
-                    if ag is not None:
-                        pos_objetivo = (ag.col, ag.fila)
-                        break
-                
-                if pos_objetivo:
-                    grillo.paso(mundo, pos_objetivo)
-                    
-                    # Detectar colisión: ¿grillo alcanzó alguna hormiga?
-                    for i, ag in enumerate(hormigas_estado):
-                        if ag is not None and (ag.col, ag.fila) == (grillo.col, grillo.fila):
-                            # El grillo se come la hormiga
-                            hormigas_estado[i] = None
+            if grillo is not None and grillo.freeze_timer <= 0:
+                intervalo_g = FRAMES_GRILLO * 2 if grillo.slow_timer > 0 else FRAMES_GRILLO
+                frame_g += 1
+                if frame_g >= intervalo_g:
+                    frame_g = 0
+                    # Solo puede atacar hormigas sin escudo
+                    candidatos = [(ag, i) for i, ag in enumerate(hormigas_estado)
+                                  if ag is not None and ag.escudo_timer <= 0]
+                    if candidatos:
+                        ag_obj, _ = min(candidatos,
+                            key=lambda x: abs(x[0].col - grillo.col) +
+                                          abs(x[0].fila - grillo.fila))
+                        grillo.paso(mundo, (ag_obj.col, ag_obj.fila))
+
+                        # ¿El grillo pisó una trampa?
+                        if mundo.consumir_trampa(grillo.col, grillo.fila):
+                            grillo.freeze_timer = FPS * 3   # congelado 3 s
+
+                        # Detección de captura
+                        for i, ag in enumerate(hormigas_estado):
+                            if ag is None or ag.escudo_timer > 0:
+                                continue
+                            if (ag.col, ag.fila) == (grillo.col, grillo.fila):
+                                if ag.vidas > 1:
+                                    ag.vidas -= 1
+                                    grillo.freeze_timer = FPS * 3  # grillo se congela 3 s
+                                else:
+                                    hormigas_estado[i] = None
 
             # Todas las hormigas llegaron O fueron comidas?
             if all(ag is None for ag in hormigas_estado):

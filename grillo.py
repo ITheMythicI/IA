@@ -173,11 +173,13 @@ class Grillo:
     def __init__(self, col: int, fila: int):
         self.col  = col
         self.fila = fila
-        self.reaccion = 3   # cada 3 ticks “piensa”
+        self.reaccion = 3
         self._t = 0
         self._cache = []
-        self.jump_cd_max = 2  
+        self.jump_cd_max = 2
         self.jump_cd = self.jump_cd_max
+        self.freeze_timer = 0   # grillo congelado (hormiga usó vida extra)
+        self.slow_timer   = 0   # grillo lento (pisó trampa)
 
     @property
     def pos(self) -> tuple:
