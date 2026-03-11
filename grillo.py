@@ -176,7 +176,7 @@ class Grillo:
         self.reaccion = 3
         self._t = 0
         self._cache = []
-        self.jump_cd_max = 2
+        self.jump_cd_max = 1
         self.jump_cd = self.jump_cd_max
         self.freeze_timer = 0   # grillo congelado (hormiga usó vida extra)
         self.slow_timer   = 0   # grillo lento (pisó trampa)
@@ -194,10 +194,10 @@ class Grillo:
         - Patrulla si no ve a la hormiga
         """
 
-        # ===== PARÁMETROS (ajústalos a gusto) =====
-        REACCION = 2      # recalcula A* cada 3 ticks
-        VISION   = 20      # radio Manhattan de visión
-        ERROR_P  = 0.15   # probabilidad de equivocarse
+        # ===== PARÁMETROS =====
+        REACCION = 1      # recalcula A* cada tick (reacción inmediata)
+        VISION   = 999    # visión completa del mapa
+        ERROR_P  = 0.04   # solo 4% de error
 
         # ===== CONTADORES =====
         if not hasattr(self, "_t"):

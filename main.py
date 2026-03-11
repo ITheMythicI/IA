@@ -23,8 +23,8 @@ from genetico import ADN, evolucionar, calcular_fitness, resumen_poblacion
 # ═══════════════════════════════════════════════════════════════════════════════
 FPS            = 60
 FRAMES_HORMIGA = 50     # intervalo de pasos de las hormigas
-FRAMES_GRILLO  = 60     # intervalo de pasos del grillo 
-NUM_HORMIGAS   = 3
+FRAMES_GRILLO  = 60     # intervalo de pasos del grillo
+NUM_HORMIGAS   = 8
 
 ANCHO          = COLS * TAM
 ALTO           = FILAS * TAM
@@ -107,15 +107,7 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
     # 1. Mapa base
     mundo.dibujar(screen)
 
-    # 2. Rutas planificadas (una por hormiga viva, distintos tonos)
-    colores_ruta = [(255, 220, 40), (255, 160, 0), (200, 255, 60)]
-    for i, ag in enumerate(hormigas):
-        if ag is not None and len(ag.camino) > 1:
-            ruta_s = pygame.Surface((TAM, TAM))
-            ruta_s.set_alpha(55)
-            ruta_s.fill(colores_ruta[i])
-            for cc, cf in ag.camino[1:]:
-                screen.blit(ruta_s, (cc * TAM, cf * TAM))
+    # 2. Rutas planificadas — ocultas
 
     # 3. Manzana
     dibujar_manzana(screen, *_centro(*pos_manzana))
@@ -139,65 +131,53 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
         dibujar_grillo(screen, *_centro(grillo.col, grillo.fila), escala=ESC_ENTIDAD)
 
     # 5. HUD — barra superior
-    barra = pygame.Surface((ANCHO, 56))
+    barra = pygame.Surface((ANCHO, 30))
     barra.set_alpha(210)
     barra.fill((10, 7, 4))
     screen.blit(barra, (0, 0))
 
     # Generación
     txt_gen = fuente.render(f"Gen · {num_generacion}", True, (255, 215, 0))
-    screen.blit(txt_gen, (ANCHO - txt_gen.get_width() - 8, 2))
+    screen.blit(txt_gen, (ANCHO - txt_gen.get_width() - 8, 8))
 
     # Iconos por hormiga: círculo color genético → viva | ✓ verde → llegó
     for i in range(NUM_HORMIGAS):
-        cx_ic = 18 + i * 95
-        cy_ic = 14
-        _fit  = fitnesses[i] if fitnesses else 0.0
+        cx_ic = 18 + i * 50
+        cy_ic = 15
         if hormigas[i] is not None:
             ag = hormigas[i]
-            # Círculo con el color genético del gen a
             color_ic = (0, 210, 210) if ag.escudo_timer > 0 else ag.color_cuerpo
             pygame.draw.circle(screen, color_ic, (cx_ic, cy_ic), 10)
-            # Rayo si boost activo
             if ag.boost_timer > 0:
                 txt_boost = fuente.render("⚡", True, (255, 180, 0))
                 screen.blit(txt_boost, (cx_ic + 8, cy_ic - 10))
-            # Corona si es Reina
             if ag.adn.es_reina:
                 pygame.draw.circle(screen, (255, 215, 0), (cx_ic, cy_ic), 10, 2)
-            # Vidas extra
             for v in range(ag.vidas - 1):
                 pygame.draw.circle(screen, (220, 30, 30),
                                    (cx_ic + 12 + v * 10, cy_ic), 4)
-            # Info genética pequeña
-            txt_adn = fuente.render(
-                f"a{ag.adn.a:.0f}b{ag.adn.b:.0f}c{ag.adn.c:.0f}d{ag.adn.d:.0f} f{_fit:.2f}",
-                True, (200, 200, 160))
-            screen.blit(txt_adn, (cx_ic - 9, cy_ic + 13))
         else:
             pygame.draw.circle(screen, (50, 200, 70), (cx_ic, cy_ic), 10)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 5, cy_ic), (cx_ic - 1, cy_ic + 5), 2)
             pygame.draw.line(screen, (255, 255, 255),
                              (cx_ic - 1, cy_ic + 5), (cx_ic + 5, cy_ic - 4), 2)
-            txt_adn = fuente.render(f"fit={_fit:.2f}", True, (150, 200, 150))
-            screen.blit(txt_adn, (cx_ic - 9, cy_ic + 13))
 
     # Estado del grillo (congelado / lento) — junto al contador de generación
     if grillo is not None:
         if grillo.freeze_timer > 0:
             txt_g = fuente.render(f"❄ {grillo.freeze_timer // FPS + 1}s", True, (100, 200, 255))
-            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 20))
+            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 8))
         elif grillo.slow_timer > 0:
             txt_g = fuente.render(f"🐢 {grillo.slow_timer // FPS + 1}s", True, (180, 0, 180))
-            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 20))
+            screen.blit(txt_g, (ANCHO - txt_g.get_width() - 8, 8))
 
     n_llegaron = sum(hormigas_llegaron)
     n_vivas    = sum(1 for a in hormigas if a is not None)
     txt_hud = fuente.render(
         f"Vivas: {n_vivas}   Llegaron: {n_llegaron}/{NUM_HORMIGAS}",
         True, (220, 210, 190))
-    screen.blit(txt_hud, (310, 2))
+    screen.blit(txt_hud, (440, 2))
 
     # 7. Pantalla de resultado final
     if estado != JUGANDO:
