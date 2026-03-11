@@ -16,13 +16,15 @@ from mundo   import Mundo, dibujar_manzana, COLS, FILAS, TAM, CESPED, CAMINO, HO
 from agente  import Agente
 from hormiga import dibujar_hormiga
 from grillo  import dibujar_grillo, Grillo
+from entrenamiento import main_entrenamiento
+from entrenamiento_grillo import main_entrenamiento_grillo  # <-- NUEVO
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # CONSTANTES
 # ═══════════════════════════════════════════════════════════════════════════════
 FPS            = 60
 FRAMES_HORMIGA = 50     # intervalo de pasos de las hormigas
-FRAMES_GRILLO  = 60     # intervalo de pasos del grillo 
+FRAMES_GRILLO  = 35     # intervalo de pasos del grillo
 NUM_HORMIGAS   = 3
 
 ANCHO          = COLS * TAM
@@ -56,14 +58,8 @@ def _posicion_separada(mundo: Mundo, tipos: list, ocupadas: list,
     return mundo.posicion_aleatoria(tipos)   # fallback sin restricción
 
 
-def reiniciar():
-    """
-    Genera un nuevo mundo y coloca:
-        - 3 hormigas en celdas CAMINO separadas
-        - 1 grillo en celda CAMINO
-        - 1 manzana en CESPED
-    Retorna (mundo, hormigas, grillo, pos_manzana).
-    """
+# NUEVO: Agregamos genes_grillo=None
+def reiniciar(cromosoma_ganador=None, genes_grillo=None):
     mundo    = Mundo()
     ocupadas = []
 
@@ -74,11 +70,11 @@ def reiniciar():
     for i in range(NUM_HORMIGAS):
         pos = _posicion_separada(mundo, [CAMINO], ocupadas, min_dist=3)
         ocupadas.append(pos)
-        hormigas.append(Agente(pos[0], pos[1], meta=pos_manzana))
+        hormigas.append(Agente(pos[0], pos[1], meta=pos_manzana, cromosoma=cromosoma_ganador))
 
-    # Crear grillo en posición separada
     pos_grillo = _posicion_separada(mundo, [CAMINO], ocupadas, min_dist=5)
-    grillo = Grillo(pos_grillo[0], pos_grillo[1])
+    # NUEVO: Le pasamos su cromosoma evolucionado al grillo
+    grillo = Grillo(pos_grillo[0], pos_grillo[1], cromosoma=genes_grillo)
 
     return mundo, hormigas, grillo, pos_manzana
 
@@ -188,12 +184,22 @@ def dibujar_escena(screen, mundo, hormigas, hormigas_llegaron,
 
 # BUCLE PRINCIPAL
 def main():
+    print("Iniciando simulación. Por favor espera mientras la IA evoluciona...")
+
+    print("\n--- ENTRENANDO HORMIGAS ---")
+    mejores_costos = main_entrenamiento()
+
+    print("\n--- ENTRENANDO GRILLO ---")
+    mejores_genes_g = main_entrenamiento_grillo()
+
+    print("\n¡Evolución terminada! Abriendo entorno visual...")
+
     pygame.init()
-    screen        = pygame.display.set_mode((ANCHO, ALTO))
+    screen = pygame.display.set_mode((ANCHO, ALTO))
     pygame.display.set_caption("Hormigas — A* Simulación")
-    clock         = pygame.time.Clock()
-    fuente        = pygame.font.SysFont("Arial", 15)
-    fuente_med    = pygame.font.SysFont("Arial", 22)
+    clock = pygame.time.Clock()
+    fuente = pygame.font.SysFont("Arial", 15)
+    fuente_med = pygame.font.SysFont("Arial", 22)
     fuente_grande = pygame.font.SysFont("Arial", 42, bold=True)
 
     fog_surf = pygame.Surface((TAM, TAM))
@@ -201,8 +207,8 @@ def main():
     fog_surf.fill((0, 0, 0))
 
     def _nuevo_estado():
-        """Inicializa todas las variables de partida y las devuelve."""
-        m, hs, gr, pm = reiniciar()
+        # NUEVO: Le pasamos ambos cromosomas a reiniciar
+        m, hs, gr, pm = reiniciar(cromosoma_ganador=mejores_costos, genes_grillo=mejores_genes_g)
         return m, list(hs), gr, [False] * NUM_HORMIGAS, pm
 
     mundo, hormigas_estado, grillo, hormigas_llegaron, pos_manzana = _nuevo_estado()

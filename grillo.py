@@ -19,7 +19,13 @@ COLOR_PATAS_G   = ( 58, 105,  14)   # patas verdes oscuras
 COLOR_OJO_G     = ( 18,  12,   4)   # ojo marrón oscuro
 COLOR_OJO_REFL  = (255, 255, 255)   # reflejo blanco del ojo (cartoon)
 
-
+# GENÉTICA DEL GRILLO
+GENES_GRILLO_DEFAULT = {
+    "reaccion": 2,      # Cada cuántos ticks recalcula el A* (menor es más rápido pensando)
+    "vision": 20,       # Distancia Manhattan para detectar hormigas
+    "error_p": 0.15,    # Probabilidad de moverse al azar y "distraerse" (0.0 a 1.0)
+    "jump_cd_max": 2    # Tiempo de enfriamiento para dar saltos largos
+}
 # ═══════════════════════════════════════════════════════════════════════════════
 # DIBUJO
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -170,16 +176,27 @@ class Grillo:
     Se mueve más lento que la hormiga (coordinado por main.py con FRAMES_GRILLO).
     """
 
-    def __init__(self, col: int, fila: int):
-        self.col  = col
+    def __init__(self, col: int, fila: int, cromosoma: dict = None):
+        self.col = col
         self.fila = fila
-        self.reaccion = 3
+
+        # 🧬 Asignar genes (cromosoma)
+        if cromosoma is None:
+            self.genes = GENES_GRILLO_DEFAULT.copy()
+        else:
+            self.genes = cromosoma
+
+        # Transformar los genes en los atributos físicos/mentales (Fenotipo)
+        self.reaccion = max(1, int(self.genes["reaccion"]))  # Evitar división por 0
+        self.vision = int(self.genes["vision"])
+        self.error_p = float(self.genes["error_p"])
+        self.jump_cd_max = max(0, int(self.genes["jump_cd_max"]))
+
         self._t = 0
         self._cache = []
-        self.jump_cd_max = 2
         self.jump_cd = self.jump_cd_max
-        self.freeze_timer = 0   # grillo congelado (hormiga usó vida extra)
-        self.slow_timer   = 0   # grillo lento (pisó trampa)
+        self.freeze_timer = 0  # grillo congelado (hormiga usó vida extra)
+        self.slow_timer = 0  # grillo lento (pisó trampa)
 
     @property
     def pos(self) -> tuple:
@@ -194,11 +211,6 @@ class Grillo:
         - Patrulla si no ve a la hormiga
         """
 
-        # ===== PARÁMETROS (ajústalos a gusto) =====
-        REACCION = 2      # recalcula A* cada 3 ticks
-        VISION   = 20      # radio Manhattan de visión
-        ERROR_P  = 0.15   # probabilidad de equivocarse
-
         # ===== CONTADORES =====
         if not hasattr(self, "_t"):
             self._t = 0
@@ -209,17 +221,17 @@ class Grillo:
         # ===== VISIÓN LIMITADA =====
         dc = abs(pos_hormiga[0] - self.col)
         dr = abs(pos_hormiga[1] - self.fila)
-        if dc + dr > VISION:
+        if dc + dr > self.vision:  # <-- Cambiado a self.vision
             self._mover_aleatorio(mundo_real)
             return
 
         # ===== ERROR HUMANO =====
-        if random.random() < ERROR_P:
+        if random.random() < self.error_p:  # <-- Cambiado a self.error_p
             self._mover_aleatorio(mundo_real)
             return
 
         # ===== REACCIÓN (cache de camino) =====
-        if self._t % REACCION == 0 or not self._cache:
+        if self._t % self.reaccion == 0 or not self._cache:  # <-- Cambiado a self.reaccion
             self._cache = _astar_real(mundo_real, self.pos, pos_hormiga)
 
         camino = self._cache
@@ -230,22 +242,23 @@ class Grillo:
                 self._cache = _astar_real(mundo_real, self.pos, pos_hormiga)
                 camino = self._cache
 
-                # ===== MOVIMIENTO (salto seguro con cooldown) =====
+                # ===== MOVIMIENTO (salto seguro en línea recta) =====
         if self.jump_cd > 0:
-            self.jump_cd -= 1
+           self.jump_cd -= 1
 
         if self.jump_cd == 0 and len(camino) > 2:
-            c1, f1 = camino[1]   # intermedia
-            c2, f2 = camino[2]   # destino
+            c1, f1 = camino[1]  # intermedia
+            c2, f2 = camino[2]  # destino
 
-            # SOLO salta si la intermedia sigue siendo transitable
-            if mundo_real.es_transitable(c1, f1):
+            # ¡NUEVO!: Solo salta si es en línea recta (misma columna o misma fila)
+            es_linea_recta = (self.col == c2) or (self.fila == f2)
+
+            if es_linea_recta and mundo_real.es_transitable(c1, f1):
                 self.col, self.fila = c2, f2
                 self.jump_cd = self.jump_cd_max
                 return
             else:
-                # si no, invalida el camino
-                self._cache = []
+                self._cache = []  # Si era curva o bloqueado, no salta y recalcula
 
         # si no saltó, camina normal
         if len(camino) > 1:

@@ -13,17 +13,18 @@ from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO, CESPED, CAMINO, LODO, H
 
 # Costos de movimiento para la hormiga (A* ponderado)
 # Powerups tienen costo muy bajo → el A* los buscará activamente
-COSTOS_HORMIGA = {
-    CAMINO: 1,
-    CESPED: 2,
-    TIERRA: 3,
-    PASTO:  4,
-    HOJAS:  5,
-    LODO:   8,
-    PODER:  0.5,   # vida extra  — muy atractivo, la hormiga se desvía a buscarlo
-    ESCUDO: 0.5,   # escudo      — muy atractivo, protege del grillo
-    TRAMPA: 0.5,   # trampa      — atractivo, coloca al grillo en desventaja
-    VELOCIDAD: 0.5, # velocidad  — muy atractivo, mueve el doble de rápido
+
+GENES_HORMIGA_DEFAULT = {
+    CAMINO: 2.26,
+    CESPED: 13.39,
+    TIERRA: 2.16,
+    PASTO:  10.59,
+    HOJAS:  6.44,
+    LODO:   0.72,
+    PODER:  8.78,
+    ESCUDO: 3.09,
+    TRAMPA: 3.67,
+    VELOCIDAD: 3.36
 }
 
 
@@ -106,23 +107,28 @@ class Agente:
     """
     RADIO = 2  # celdas visibles desde la posición actual (vecindad de Moore)
 
-    def __init__(self, col: int, fila: int, meta: tuple):
+    def __init__(self, col: int, fila: int, meta: tuple, cromosoma: dict = None):
         self.col   = col
         self.fila  = fila
-        self.meta  = meta          # (col, fila) de la manzana
+        self.meta  = meta
         self.pasos = 0
         self.velocidad = 1
         self.power_timer = 0
         self.boost_timer = 0
-        self.vidas       = 1   # empieza con 1 vida; PODER da +1
-        self.escudo_timer = 0  # frames de escudo activo (grillo no puede atacar)
+        self.vidas       = 1
+        self.escudo_timer = 0
 
-        # Mapa interno: celdas desconocidas asumidas como TIERRA (costo 3, transitable)
+        # 🧬 GENÉTICA: Si le pasamos un cromosoma, lo usa. Si no, usa el default.
+        if cromosoma is None:
+            self.costos_propios = GENES_HORMIGA_DEFAULT.copy()
+        else:
+            self.costos_propios = cromosoma
+
         self.mapa_conocido: list = [[TIERRA] * COLS for _ in range(FILAS)]
-        self.descubierto:   set  = set()    # para niebla de guerra
-        self.camino:        list = []       # último camino A* calculado
-        self._ruta_idx:     int  = 0        # índice del siguiente paso dentro de self.camino
-        self._dirty:        bool = True     # fuerza replanteo al inicio
+        self.descubierto:   set  = set()
+        self.camino:        list = []
+        self._ruta_idx:     int  = 0
+        self._dirty:        bool = True
 
     @property
     def pos(self) -> tuple:
@@ -147,60 +153,6 @@ class Agente:
                         self.mapa_conocido[nf][nc] = nuevo
                     self.descubierto.add((nc, nf))
 
-    # ── Paso ─────────────────────────────────────────────────────────────────
-
-    # def paso(self, mundo_real) -> bool:
-    #     """Ejecuta un ciclo: percibir → (re)planificar si hace falta → moverse.
-
-    #     (a) Optimización: NO recalcula A* en cada tick; solo replantea si:
-    #     - Cambió la info percibida (self._dirty)
-    #     - No hay camino o se agotó
-    #     - El siguiente paso dejó de ser transitable
-    #     """
-    #     if self.pos == self.meta:
-    #         return True
-
-    #     # 1) Percibir
-    #     self.percibir(mundo_real)
-
-    #     # 2) Decidir replanteo
-    #     necesita_replan = self._dirty or (not self.camino) or (self._ruta_idx >= len(self.camino) - 1)
-    #     if not necesita_replan:
-    #         nc, nf = self.camino[self._ruta_idx + 1]
-    #         tipo = self.mapa_conocido[nf][nc]
-    #         if tipo in (CIELO, OBSTACULO):
-    #             necesita_replan = True
-
-    #     if necesita_replan:
-    #         self.camino = astar(self.mapa_conocido, self.pos, self.meta, COSTOS_HORMIGA)
-    #         self._ruta_idx = 0
-    #         self._dirty = False
-
-    #     # 3) Mover EXACTAMENTE 1 casilla
-    #     if self.camino and self._ruta_idx < len(self.camino) - 1:
-    #         self._ruta_idx += 1
-    #         self.col, self.fila = self.camino[self._ruta_idx]
-    #         self.pasos += 1
-
-    #     # 4) Si cae en poder: activar boost (pero NO mover 2 casillas)
-    #     if mundo_real.consumir_powerup(self.col, self.fila):
-    #         self.boost_timer = 60 * 5   # 5 segundos si FPS=60
-
-    #         return self.pos == self.meta
-        
-    #     tipo = mundo_real.celda_en(self.col, self.fila)
-
-    #     if tipo == 8:   # PODER
-    #         self.velocidad = 2
-    #         self.power_timer = 200
-            
-    #     if self.power_timer > 0:
-    #         self.power_timer -= 1
-    #     else:
-    #         self.velocidad = 1
-
-    #         return self.pos == self.meta
-    
     def paso(self, mundo_real) -> bool:
         if self.pos == self.meta:
             return True
@@ -215,7 +167,7 @@ class Agente:
                 necesita_replan = True
 
         if necesita_replan:
-            self.camino = astar(self.mapa_conocido, self.pos, self.meta, COSTOS_HORMIGA)
+            self.camino = astar(self.mapa_conocido, self.pos, self.meta, self.costos_propios)  # <-- Usar costos propios
             self._ruta_idx = 0
             self._dirty = False
 
