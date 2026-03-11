@@ -9,7 +9,9 @@ Ciclo de cada turno:
 El agente empieza sin conocer el mapa (celdas desconocidas asumidas como TIERRA).
 """
 import heapq
+import random
 from mundo import COLS, FILAS, CIELO, TIERRA, OBSTACULO, CESPED, CAMINO, LODO, HOJAS, PASTO, PODER, ESCUDO, TRAMPA, VELOCIDAD
+from genetico import ADN
 
 # Costos de movimiento para la hormiga (A* ponderado)
 # Powerups tienen costo muy bajo → el A* los buscará activamente
@@ -93,7 +95,7 @@ def astar(mapa: list, inicio: tuple, meta: tuple, costos: dict) -> list:
 # ═══════════════════════════════════════════════════════════════════════════════
 class Agente:
     """
-    Hormiga inteligente con percepción local (radio = 1 celda).
+    Hormiga inteligente con percepción local y ADN genético.
 
     Estado interno visible desde main.py
     -------------------------------------
@@ -103,19 +105,28 @@ class Agente:
     mapa_conocido  — lo que el agente sabe hasta ahora (empieza todo CIELO)
     descubierto    — set de (col, fila) percibidas al menos una vez (fog-of-war)
     camino         — ruta calculada en el último turno (para visualizar en main)
+    adn            — ADN genético [a, b, c, d]
+    llego          — True si alcanzó la manzana esta generación
+    fue_comida     — True si fue capturada por el grillo sin sobrevivir
     """
-    RADIO = 2  # celdas visibles desde la posición actual (vecindad de Moore)
 
-    def __init__(self, col: int, fila: int, meta: tuple):
+    def __init__(self, col: int, fila: int, meta: tuple, adn: ADN = None):
         self.col   = col
         self.fila  = fila
-        self.meta  = meta          # (col, fila) de la manzana
+        self.meta  = meta
         self.pasos = 0
         self.velocidad = 1
         self.power_timer = 0
         self.boost_timer = 0
-        self.vidas       = 1   # empieza con 1 vida; PODER da +1
-        self.escudo_timer = 0  # frames de escudo activo (grillo no puede atacar)
+        self.vidas        = 1
+        self.escudo_timer = 0
+
+        # ── ADN genético ─────────────────────────────────────────────────────
+        self.adn: ADN = adn if adn is not None else ADN()
+
+        # Seguimiento de rendimiento para la función de fitness
+        self.llego:     bool = False
+        self.fue_comida: bool = False
 
         # Mapa interno: celdas desconocidas asumidas como TIERRA (costo 3, transitable)
         self.mapa_conocido: list = [[TIERRA] * COLS for _ in range(FILAS)]
@@ -123,6 +134,44 @@ class Agente:
         self.camino:        list = []       # último camino A* calculado
         self._ruta_idx:     int  = 0        # índice del siguiente paso dentro de self.camino
         self._dirty:        bool = True     # fuerza replanteo al inicio
+
+    @property
+    def radio_vision(self) -> int:
+        """Radio de percepción determinado por gen c."""
+        return self.adn.radio_vision
+
+    @property
+    def color_cuerpo(self) -> tuple:
+        """
+        Gen a (0-10) → interpola el color del cuerpo:
+        0  = rojo normal  (155,  25,  25)
+        10 = rojo vibrante (255,  10,   0)
+        La interpolación es lineal.
+        """
+        t = self.adn.a / 10.0
+        r = int(155 + t * (255 - 155))
+        g = int(25  + t * (10  -  25))
+        b = int(25  + t * (0   -  25))
+        return (r, g, b)
+
+    @property
+    def escala_visual(self) -> float:
+        """
+        Escala base (se multiplicará por ESC_ENTIDAD en main.py).
+        Gen b ≥ 6 → tipo Reina (escala 1.5×).
+        Fuera de eso, crece suavemente con b.
+        """
+        base = 1.0 + self.adn.b / 25.0   # [1.0 – 1.4] proporcional
+        if self.adn.es_reina:
+            base *= 1.5
+        return base
+
+    def intentar_sobrevivir_grillo(self) -> bool:
+        """
+        Cuando el grillo captura a la hormiga sin escudo, lanza el dado
+        usando gen d (resistencia).  Retorna True si logra sobrevivir.
+        """
+        return random.random() < self.adn.prob_resistencia
 
     @property
     def pos(self) -> tuple:
@@ -133,10 +182,12 @@ class Agente:
     def percibir(self, mundo_real) -> None:
         """
         Actualiza mapa_conocido con las celdas visibles desde la posición actual.
+        El radio de visión depende del gen c del ADN.
         Registra celdas nuevas en el conjunto descubierto.
         """
-        for df in range(-self.RADIO, self.RADIO + 1):
-            for dc in range(-self.RADIO, self.RADIO + 1):
+        radio = self.radio_vision
+        for df in range(-radio, radio + 1):
+            for dc in range(-radio, radio + 1):
                 nc, nf = self.col + dc, self.fila + df
                 if 0 <= nc < COLS and 0 <= nf < FILAS:
                     nuevo = mundo_real.celda_en(nc, nf)
@@ -228,11 +279,14 @@ class Agente:
         # Powerup: PODER = vida extra, ESCUDO = protección temporal
         tipo_pu = mundo_real.consumir_powerup(self.col, self.fila)
         if tipo_pu == PODER:
-            self.vidas = min(self.vidas + 1, 3)   # máx 3 vidas
+            self.vidas = min(self.vidas + 1, 3)
         elif tipo_pu == ESCUDO:
-            self.escudo_timer = 60 * 4             # 4 s a 60 FPS
+            self.escudo_timer = 60 * 4
         elif tipo_pu == VELOCIDAD:
-            self.boost_timer = 60 * 5              # 5 s a 60 FPS
+            self.boost_timer = 60 * 5
 
-        return self.pos == self.meta
+        if self.pos == self.meta:
+            self.llego = True
+            return True
+        return False
         
