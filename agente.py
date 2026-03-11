@@ -107,7 +107,7 @@ class Agente:
     """
     RADIO = 2  # celdas visibles desde la posición actual (vecindad de Moore)
 
-    def __init__(self, col: int, fila: int, meta: tuple, cromosoma: dict = None):
+    def __init__(self, col: int, fila: int, meta: tuple, cromosoma: dict = None, mutacion: str = 'normal'):
         self.col   = col
         self.fila  = fila
         self.meta  = meta
@@ -117,12 +117,21 @@ class Agente:
         self.boost_timer = 0
         self.vidas       = 1
         self.escudo_timer = 0
+        self.mutacion = mutacion
+
+        # Efectos físicos inmediatos de la mutación
+        if self.mutacion == 'tanque':
+            self.vidas = 3  # Resiste 3 golpes desde el inicio
+        elif self.mutacion == 'rapida':
+            self.boost_timer = float('inf')  # Velocidad permanente
 
         # 🧬 GENÉTICA: Si le pasamos un cromosoma, lo usa. Si no, usa el default.
         if cromosoma is None:
             self.costos_propios = GENES_HORMIGA_DEFAULT.copy()
         else:
             self.costos_propios = cromosoma
+
+
 
         self.mapa_conocido: list = [[TIERRA] * COLS for _ in range(FILAS)]
         self.descubierto:   set  = set()

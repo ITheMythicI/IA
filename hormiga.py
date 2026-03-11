@@ -18,11 +18,10 @@ COLOR_OJO_BG    = ( 20,  10,   5)   # negro para el ojo
 COLOR_OJO_IRIS  = (255, 255, 255)   # reflejo blanco del ojo (cartoon)
 
 
-def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.0):
+def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.0, color_base=(155, 25, 25)):
     """
-    Dibuja una hormiga roja fuego estilo cartoon, centrada en (cx, cy).
+    Dibuja una hormiga roja fuego (o del color del mutante) estilo cartoon, centrada en (cx, cy).
     Mira hacia la derecha (+X).
-
     """
     s = escala
 
@@ -31,7 +30,6 @@ def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1
 
     def oval(dx, dy, rx, ry, color, contorno=None, brillo=False):
         """Elipse con contorno oscuro y reflejo quitinoso opcional."""
-        # Contorno (sombra exterior)
         if contorno:
             crect = pygame.Rect(
                 int(cx + (dx - rx - 1) * s),
@@ -40,7 +38,6 @@ def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1
                 int((ry + 1) * 2 * s),
             )
             pygame.draw.ellipse(surface, contorno, crect)
-        # Cuerpo principal
         rect = pygame.Rect(
             int(cx + (dx - rx) * s),
             int(cy + (dy - ry) * s),
@@ -48,7 +45,6 @@ def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1
             int(ry * 2 * s),
         )
         pygame.draw.ellipse(surface, color, rect)
-        # Brillo quitinoso (reflejo pequeño arriba-izq)
         if brillo:
             brect = pygame.Rect(
                 int(cx + (dx - rx * 0.4) * s),
@@ -61,18 +57,13 @@ def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1
     gp = max(1, int(2.0 * s))   # grosor pata
     ga = max(1, int(1.5 * s))   # grosor antena
 
-    # ------------------------------------------------------------------
-    # 1. PATAS (dibujadas primero → quedan bajo el cuerpo)
-    #    Cada pata: punto de unión (tórax) → rodilla → punta
-    #    3 pares saliendo del tórax (dx≈3)
-    # ------------------------------------------------------------------
-    #            (attach_x, attach_y,  rodilla_x, rodilla_y,  punta_x, punta_y)
-    patas_arr = [   # lado superior
-        ( 8, -3,  14, -17,   6, -24),   # delantera
-        ( 3, -4,   1, -20,  -7, -25),   # media
-        (-3, -3,  -9, -17, -17, -22),   # trasera
+    # 1. PATAS
+    patas_arr = [
+        ( 8, -3,  14, -17,   6, -24),
+        ( 3, -4,   1, -20,  -7, -25),
+        (-3, -3,  -9, -17, -17, -22),
     ]
-    patas_aba = [   # lado inferior
+    patas_aba = [
         ( 8,  3,  14,  17,   6,  24),
         ( 3,  4,   1,  20,  -7,  25),
         (-3,  3,  -9,  17, -17,  22),
@@ -81,41 +72,24 @@ def dibujar_hormiga(surface: pygame.Surface, cx: int, cy: int, escala: float = 1
         pygame.draw.line(surface, COLOR_PATAS, pt(ax, ay), pt(kx, ky), gp)
         pygame.draw.line(surface, COLOR_PATAS, pt(kx, ky), pt(tx, ty), gp)
 
-    # ------------------------------------------------------------------
-    # 2. CUERPO — de atrás hacia adelante
-    # ------------------------------------------------------------------
-    # Abdomen: grande y redondeado (parte más visible de la hormiga)
-    oval(-19,  0, 17, 14, COLOR_CUERPO, contorno=COLOR_SOMBRA, brillo=True)
-
-    # Peciolo: cintura muy fina (rasgo anatómico clave)
+    # 2. CUERPO (¡Aquí usamos el color_base de la mutación!)
+    oval(-19,  0, 17, 14, color_base, contorno=COLOR_SOMBRA, brillo=True)
     oval( -1,  0,  3,  4, COLOR_SOMBRA)
-    oval( -1,  0,  3,  3, COLOR_CUERPO)
+    oval( -1,  0,  3,  3, color_base)
+    oval(  6,  0,  8,  7, color_base, contorno=COLOR_SOMBRA, brillo=True)
+    oval( 19,  0, 10, 10, color_base, contorno=COLOR_SOMBRA, brillo=True)
 
-    # Tórax: pequeño, de donde salen las patas
-    oval(  6,  0,  8,  7, COLOR_CUERPO, contorno=COLOR_SOMBRA, brillo=True)
-
-    # Cabeza: redonda, prominente (cartoon)
-    oval( 19,  0, 10, 10, COLOR_CUERPO, contorno=COLOR_SOMBRA, brillo=True)
-
-    # ------------------------------------------------------------------
-    # 3. ANTENAS — curvan hacia adelante-arriba (2 segmentos)
-    # ------------------------------------------------------------------
-    # Antena superior
+    # 3. ANTENAS
     pygame.draw.line(surface, COLOR_ANTENAS, pt(24, -6), pt(32, -17), ga)
     pygame.draw.line(surface, COLOR_ANTENAS, pt(32, -17), pt(43, -14), ga)
     pygame.draw.circle(surface, COLOR_ANTENAS, pt(43, -14), max(2, int(2.5 * s)))
-
-    # Antena inferior
     pygame.draw.line(surface, COLOR_ANTENAS, pt(24,  0), pt(33,  -9), ga)
     pygame.draw.line(surface, COLOR_ANTENAS, pt(33, -9), pt(43,  -5), ga)
     pygame.draw.circle(surface, COLOR_ANTENAS, pt(43, -5), max(2, int(2.5 * s)))
 
-    # ------------------------------------------------------------------
-    # 4. OJO GRANDE
-    # ------------------------------------------------------------------
+    # 4. OJO
     r_ojo = max(3, int(4.5 * s))
     pygame.draw.circle(surface, COLOR_OJO_BG,   pt(22, -3), r_ojo)
-    # Reflejo blanco pequeño (esquina superior-izquierda del ojo)
     pygame.draw.circle(surface, COLOR_OJO_IRIS,  pt(20, -5), max(1, int(1.5 * s)))
 
 

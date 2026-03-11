@@ -10,8 +10,8 @@ LLAVES_GRILLO = ["reaccion", "vision", "error_p", "jump_cd_max"]
 def generar_cromosoma_grillo() -> dict:
     """Crea un grillo con genes aleatorios dentro de límites biológicos razonables."""
     return {
-        "reaccion": random.randint(1, 6),  # 1 (súper rápido) a 6 (muy lento)
-        "vision": random.randint(5, 30),  # 5 (miope) a 30 (vista de águila)
+        "reaccion": random.randint(1, 6),  # 1 (rápido) a 6 (muy lento)
+        "vision": random.randint(5, 30),  # 5 (poco) a 30 (mucho rango)
         "error_p": round(random.uniform(0.0, 0.4), 2),  # 0% a 40% de probabilidad de error
         "jump_cd_max": random.randint(0, 5)  # 0 (salta siempre) a 5 (tarda en recargar)
     }

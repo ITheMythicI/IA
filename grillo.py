@@ -29,10 +29,10 @@ GENES_GRILLO_DEFAULT = {
 # ═══════════════════════════════════════════════════════════════════════════════
 # DIBUJO
 # ═══════════════════════════════════════════════════════════════════════════════
-def dibujar_grillo(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.0):
+def dibujar_grillo(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.0, color_base=(88, 158, 22)
+                   , es_reina=False):
     """
-    Saltamontes verde estilo cartoon centrado en (cx, cy), mirando a la derecha (+X).
-    Misma firma que dibujar_hormiga → intercambiable en el bucle de renderizado.
+    Saltamontes verde (o del color del mutante) estilo cartoon centrado en (cx, cy), mirando a la derecha (+X).
     """
     s = escala
 
@@ -44,83 +44,73 @@ def dibujar_grillo(surface: pygame.Surface, cx: int, cy: int, escala: float = 1.
         if contorno:
             pygame.draw.ellipse(surface, contorno, pygame.Rect(
                 int(cx + (dx - rx - 1) * s), int(cy + (dy - ry - 1) * s),
-                int((rx + 1) * 2 * s),       int((ry + 1) * 2 * s)))
+                int((rx + 1) * 2 * s), int((ry + 1) * 2 * s)))
         pygame.draw.ellipse(surface, color, pygame.Rect(
             int(cx + (dx - rx) * s), int(cy + (dy - ry) * s),
-            int(rx * 2 * s),         int(ry * 2 * s)))
+            int(rx * 2 * s), int(ry * 2 * s)))
         if brillo:
             pygame.draw.ellipse(surface, COLOR_REFLEJO_G, pygame.Rect(
-                int(cx + (dx - rx * 0.4) * s),  int(cy + (dy - ry * 0.65) * s),
-                max(1, int(rx * 0.5 * s)),       max(1, int(ry * 0.35 * s))))
+                int(cx + (dx - rx * 0.4) * s), int(cy + (dy - ry * 0.65) * s),
+                max(1, int(rx * 0.5 * s)), max(1, int(ry * 0.35 * s))))
 
-    gp = max(1, int(2 * s))   # grosor pata normal
-    gf = max(1, int(3 * s))   # grosor fémur trasero (más grueso)
-    ga = max(1, int(1 * s))   # grosor antena
+    gp = max(1, int(2 * s))
+    gf = max(1, int(3 * s))
+    ga = max(1, int(1 * s))
 
-    # ------------------------------------------------------------------
-    # 1. PATAS TRASERAS — fémur + tibia (forma de Z invertida)
-    #    El rasgo más icónico del saltamontes: fémur sube, tibia baja.
-    # ------------------------------------------------------------------
-    # Superior
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, -2), pt(-16, -21), gf)  # fémur
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-16, -21), pt(-4, -12), gp) # tibia
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, -12), pt(1,  -17), gp)  # tarso
-    # Inferior
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4,  2), pt(-16,  21), gf)
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-16,  21), pt(-4,  12), gp)
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4,  12), pt(1,   17), gp)
+    # 1. PATAS
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, -2), pt(-16, -21), gf)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-16, -21), pt(-4, -12), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, -12), pt(1, -17), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, 2), pt(-16, 21), gf)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-16, 21), pt(-4, 12), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(-4, 12), pt(1, 17), gp)
 
-    # ------------------------------------------------------------------
-    # 2. PATAS MEDIAS Y DELANTERAS (pequeñas, colgantes)
-    # ------------------------------------------------------------------
-    # Medias
     pygame.draw.line(surface, COLOR_PATAS_G, pt(6, -3), pt(3, -16), gp)
     pygame.draw.line(surface, COLOR_PATAS_G, pt(3, -16), pt(8, -21), gp)
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(6,  3), pt(3,  16), gp)
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(3,  16), pt(8,  21), gp)
-    # Delanteras
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(13, -3), pt(14, -15), gp)
-    pygame.draw.line(surface, COLOR_PATAS_G, pt(13,  3), pt(14,  15), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(6, 3), pt(3, 16), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(3, 16), pt(8, 21), gp)
 
-    # ------------------------------------------------------------------
-    # 3. ABDOMEN largo + ALAS encima
-    # ------------------------------------------------------------------
-    oval(-15,  0, 16,  9, COLOR_CUERPO_G, contorno=COLOR_SOMBRA_G, brillo=True)
-    # Alas: franja más clara sobre la parte superior del abdomen
-    oval(-15, -3, 14,  4, COLOR_ALAS_G)
-    # Nervaduras de las alas (líneas finas)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(13, -3), pt(14, -15), gp)
+    pygame.draw.line(surface, COLOR_PATAS_G, pt(13, 3), pt(14, 15), gp)
+
+    # 3. ABDOMEN (¡Usando color_base mutante!)
+    oval(-15, 0, 16, 9, color_base, contorno=COLOR_SOMBRA_G, brillo=True)
+    oval(-15, -3, 14, 4, COLOR_ALAS_G)
     for ox in (-20, -14, -8):
         pygame.draw.line(surface, COLOR_SOMBRA_G,
                          pt(ox, -6), pt(ox + 2, -2), max(1, int(0.8 * s)))
 
-    # ------------------------------------------------------------------
-    # 4. PRONOTO — escudo elevado sobre el tórax (muy característico)
-    # ------------------------------------------------------------------
-    oval(3, -6,  9, 5, COLOR_SOMBRA_G)
-    oval(3, -6,  8, 4, COLOR_CUERPO_G)
+    # 4. PRONOTO
+    oval(3, -6, 9, 5, COLOR_SOMBRA_G)
+    oval(3, -6, 8, 4, color_base)
 
-    # ------------------------------------------------------------------
     # 5. TÓRAX
-    # ------------------------------------------------------------------
-    oval(4,  0,  8, 7, COLOR_CUERPO_G, contorno=COLOR_SOMBRA_G)
+    oval(4, 0, 8, 7, color_base, contorno=COLOR_SOMBRA_G)
 
-    # ------------------------------------------------------------------
-    # 6. CABEZA redonda y elevada
-    # ------------------------------------------------------------------
-    oval(18, -5, 10, 9, COLOR_CUERPO_G, contorno=COLOR_SOMBRA_G, brillo=True)
+    # 6. CABEZA
+    oval(18, -5, 10, 9, color_base, contorno=COLOR_SOMBRA_G, brillo=True)
 
-    # ------------------------------------------------------------------
-    # 7. ANTENAS largas hacia adelante-arriba
-    # ------------------------------------------------------------------
+    # 7. ANTENAS
     pygame.draw.line(surface, COLOR_SOMBRA_G, pt(24, -10), pt(45, -30), ga)
-    pygame.draw.line(surface, COLOR_SOMBRA_G, pt(24,  -7), pt(47, -19), ga)
+    pygame.draw.line(surface, COLOR_SOMBRA_G, pt(24, -7), pt(47, -19), ga)
 
-    # ------------------------------------------------------------------
-    # 8. OJO GRANDE cartoon con reflejo blanco
-    # ------------------------------------------------------------------
+    # 8. OJO
     r = max(3, int(5 * s))
-    pygame.draw.circle(surface, COLOR_OJO_G,    pt(21, -7), r)
+    pygame.draw.circle(surface, COLOR_OJO_G, pt(21, -7), r)
     pygame.draw.circle(surface, COLOR_OJO_REFL, pt(19, -9), max(1, int(1.8 * s)))
+
+    # 9. LA CORONA
+    if es_reina:
+        p_bi = pt(14, -12)  # Base izquierda
+        p_bd = pt(22, -12)  # Base derecha
+        p_p1 = pt(12, -22)  # Pico izq
+        p_v1 = pt(15, -16)  # Valle izq
+        p_p2 = pt(18, -24)  # Pico centro
+        p_v2 = pt(21, -16)  # Valle der
+        p_p3 = pt(24, -22)  # Pico der
+        corona = [p_bi, p_p1, p_v1, p_p2, p_v2, p_p3, p_bd]
+        pygame.draw.polygon(surface, (255, 215, 0), corona)  # Oro brillante
+        pygame.draw.polygon(surface, (218, 165, 32), corona, max(1, int(1 * s)))  # Borde
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -176,9 +166,10 @@ class Grillo:
     Se mueve más lento que la hormiga (coordinado por main.py con FRAMES_GRILLO).
     """
 
-    def __init__(self, col: int, fila: int, cromosoma: dict = None):
+    def __init__(self, col: int, fila: int, cromosoma: dict = None, mutacion: str = 'normal'):
         self.col = col
         self.fila = fila
+        self.mutacion = mutacion
 
         # 🧬 Asignar genes (cromosoma)
         if cromosoma is None:
@@ -191,6 +182,23 @@ class Grillo:
         self.vision = int(self.genes["vision"])
         self.error_p = float(self.genes["error_p"])
         self.jump_cd_max = max(0, int(self.genes["jump_cd_max"]))
+
+        # EFECTOS DE MUTACIÓN
+        if self.mutacion == 'rapido':
+            self.reaccion = 1
+            self.jump_cd_max = 0
+            self.error_p = 0.0
+        elif self.mutacion == 'lento':
+            self.reaccion = 5
+            self.jump_cd_max = 3
+            self.error_p = 0.4
+        elif self.mutacion == 'vision':
+            self.vision = 100  # Ve todo el mapa
+        elif self.mutacion == 'reina':  # <--- NUEVO SÚPER DEPREDADOR
+            self.reaccion = 1  # Piensa instantáneamente
+            self.jump_cd_max = 0  # Salta sin descansar
+            self.vision = 100  # Ve todo el mapa
+            self.error_p = 0.0
 
         self._t = 0
         self._cache = []
@@ -263,6 +271,7 @@ class Grillo:
         # si no saltó, camina normal
         if len(camino) > 1:
             self.col, self.fila = camino[1]
+
             
             
     def _mover_aleatorio(self, mundo_real):
